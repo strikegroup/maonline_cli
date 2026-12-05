@@ -2,7 +2,44 @@
 
 [M&A Online](https://maonline.jp/) のM&A案件を、当事者、買収金額、スキームなどの条件で検索するCLIツールです。取得結果は JSON 形式で標準出力に書き出します。
 
-## インストール
+## 案件の検索と詳細取得（REST v2 対応版）
+
+このチェックアウトから実行するには Rust と Cargo を使います。
+
+```bash
+cargo run --locked -- deals --help
+```
+
+インストールして使う場合は、このディレクトリで `cargo install --locked --path .` を実行します。認証には「セットアップ」の API キーを使います。次の例は REST v2 を提供するサーバーで利用できます。
+
+```bash
+maonline deals --deal-direction 国内案件 --scheme 株式譲渡 --min-acquisition-price-jpy 1000000000 --limit 5
+maonline deals --sub-scheme TOB --sub-scheme MBO --industry-relationship 同業種 --limit 10
+maonline deals --scheme 合併 --scheme 事業譲渡 --no-sub-schemes --limit 5
+maonline deals --buyer トヨタ --industry 輸送用機器 --party-role 対象企業・事業 --limit 5
+maonline deal 123
+```
+
+`deals` は検索結果を JSON 配列で返します。結果に含まれる `id` を `deal` に渡すと、1 件の案件詳細を JSON オブジェクトで取得できます。`buyer` は買い手、`seller` は売り手、`target` は対象企業・事業です。`ma-data` は従来の REST v1 に接続します。
+
+| `deals` の条件 | 使い方 |
+| --- | --- |
+| `--company-name`、`--keyword` | 企業名、またはタイトルや証券コードなどの語で検索 |
+| `--buyer`、`--target`、`--seller` | 名称を照合する当事者を指定 |
+| `--disclosed-from`、`--disclosed-to`、`--disclosed-month` | 開示日の範囲（YYYY-MM-DD）、開示月（1〜12） |
+| `--min-acquisition-price-jpy`、`--max-acquisition-price-jpy` | 買収金額の下限・上限（円） |
+| `--min-transaction-value-jpy`、`--max-transaction-value-jpy` | 取引総額の下限・上限（円） |
+| `--scheme`、`--sub-scheme` | 主スキーム名、付加条件。TOB と MBO の両方を指定するには `--sub-scheme` を繰り返す |
+| `--no-sub-schemes` | サブスキームが設定されていない案件を指定。省略時はサブスキームを問わず検索 |
+| `--industry-relationship` | 同業種、異業種、区分不明 |
+| `--deal-direction` | 国内案件、アウトバウンド、インバウンド |
+| `--area`、`--industry`、`--party-role` | 所在地、業種中分類名、これらを照合する当事者（買い手、対象企業・事業、売り手） |
+| `--limit`、`--page` | 1 ページの件数（1〜200）とページ番号（1 始まり）。件数を省略するか 0 を指定すると全ページを取得 |
+| `--key` | 今回の検索・取得に使う API キー |
+
+`--scheme`、`--industry-relationship`、`--deal-direction`、`--area`、`--industry`、`--disclosed-month` を繰り返すと、同じ条件の候補のいずれかに一致する案件を返します。種類の異なる条件を指定すると、両方に一致する案件を返します。
+
+## 公開版のインストール
 
 ### Cargo
 
@@ -59,7 +96,7 @@ export MAONLINE_API_KEY=YOUR_API_KEY
 maonline -v ma-data --company ストライク > ma_data.json
 ```
 
-## ユースケース
+## 既存の `ma-data`（REST v1）の使用例
 
 以下のレスポンス例は、主要なフィールドと検索結果を抜粋しています。
 
@@ -153,7 +190,9 @@ maonline ma-data --min-price 1000000000000
 
 | コマンド | 短縮形 | 概要 |
 |---|---|---|
-| `ma-data` | `m` | M&A案件を検索します |
+| `deals` | － | 日本語の条件で REST v2 の案件を検索します |
+| `deal ID` | － | REST v2 の案件詳細を取得します |
+| `ma-data` | `m` | REST v1 の案件を検索します |
 | `setup` | － | API キーを登録します |
 | `status` | `s` | 設定状態を確認します |
 
@@ -161,6 +200,8 @@ maonline ma-data --min-price 1000000000000
 
 ```bash
 maonline --help
+maonline deals --help
+maonline deal --help
 maonline ma-data --help
 ```
 

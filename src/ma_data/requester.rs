@@ -33,7 +33,7 @@ async fn request_with_client(
 ) -> anyhow::Result<Vec<MaData>> {
     let data = client
         .get_pages::<RawResponse, _>(
-            "ma_data/",
+            "v1/ma_data/",
             parameters.pagination,
             |page| query_parameters(parameters, page),
             |response| (response.data, response.meta.next_page),
@@ -107,7 +107,7 @@ mod tests {
     async fn accepts_an_empty_final_page() {
         use wiremock::{Mock, MockServer, ResponseTemplate};
         let server = MockServer::start().await;
-        Mock::given(wiremock::matchers::path("/ma_data/"))
+        Mock::given(wiremock::matchers::path("/v1/ma_data/"))
             .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
                 "data": [], "meta": {"next_page": null}
             })))
@@ -169,7 +169,7 @@ mod tests {
             });
             let data = vec![sample; count];
             Mock::given(method("GET"))
-                .and(path("/ma_data/"))
+                .and(path("/v1/ma_data/"))
                 .and(query_param("page", page.to_string()))
                 .and(query_param("per_page", "2"))
                 .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({

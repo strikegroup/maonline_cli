@@ -5,6 +5,7 @@
 mod api_client;
 mod app_config;
 mod app_paths;
+mod deals;
 mod input;
 mod logging;
 mod ma_data;
@@ -23,7 +24,7 @@ const HELP_TEMPLATE: &str =
     arg_required_else_help = true,
     after_help = "使用例:\n  \
                   maonline setup --key YOUR_API_KEY\n  \
-                  maonline ma-data --company トヨタ --min-price 1000000000\n\n\
+                  maonline deals --scheme 株式譲渡 --limit 5\n\n\
                   各コマンドの詳細は `maonline <COMMAND> --help` で確認できます。"
 )]
 struct Cli {
@@ -40,6 +41,16 @@ struct Cli {
 #[derive(clap::Subcommand, Debug)]
 enum SubCommand {
     #[command(
+        about = "日本語の条件でM&A案件を検索します",
+        after_help = "使用例:\n  maonline deals --scheme 株式譲渡 --sub-scheme TOB --limit 5"
+    )]
+    Deals(crate::deals::DealsArgs),
+    #[command(
+        about = "IDでM&A案件の詳細を取得します",
+        after_help = "使用例:\n  maonline deal 123"
+    )]
+    Deal(crate::deals::DetailArgs),
+    #[command(
         about = "M&A案件を検索します",
         after_help = "複数の検索条件を指定した場合は、すべての条件で絞り込みます。\n\n\
                       使用例:\n  \
@@ -52,7 +63,7 @@ enum SubCommand {
     #[command(
         about = "M&A Online API の API キーを登録します",
         after_help = "利用特約（https://maonline.jp/pages/policy_researchkit）を確認し、同意すると API キーを保存します。\n\
-                      登録後は、ma-data コマンドで API キーを指定する必要はありません。\n\n\
+                      登録後は、検索時に API キーを指定する必要はありません。\n\n\
                       使用例:\n  maonline setup --key YOUR_API_KEY"
     )]
     Setup(crate::app_config::SetupArgs),
@@ -82,12 +93,16 @@ async fn main() -> std::process::ExitCode {
 
 async fn run(cli: Cli) -> anyhow::Result<()> {
     let command = match &cli.subcommand {
+        SubCommand::Deals(_) => "deals",
+        SubCommand::Deal(_) => "deal",
         SubCommand::MaData(_) => "ma-data",
         SubCommand::Setup(_) => "setup",
         SubCommand::Status => "status",
     };
     tracing::debug!(command, "command started");
     match cli.subcommand {
+        SubCommand::Deals(command) => crate::deals::run(command).await?,
+        SubCommand::Deal(command) => crate::deals::detail(command).await?,
         SubCommand::MaData(command) => crate::ma_data::command::run(command).await?,
         SubCommand::Setup(command) => crate::app_config::run_setup(command)?,
         SubCommand::Status => print_status()?,
@@ -190,9 +205,14 @@ mod tests {
     fn every_command_has_a_usage_example() {
         for (path, example) in [
             (
+                &["deals"][..],
+                "maonline deals --scheme 株式譲渡 --sub-scheme TOB --limit 5",
+            ),
+            (
                 &["ma-data"][..],
                 "maonline ma-data --area 東京都 --inout IN-IN",
             ),
+            (&["deal"][..], "maonline deal 123"),
             (&["setup"][..], "maonline setup --key YOUR_API_KEY"),
             (&["status"][..], "maonline status"),
         ] {
@@ -222,7 +242,14 @@ mod tests {
 
     #[test]
     fn short_and_long_help_flags_have_identical_output() {
-        for command in [&[][..], &["ma-data"][..], &["setup"][..], &["status"][..]] {
+        for command in [
+            &[][..],
+            &["deals"][..],
+            &["deal"][..],
+            &["ma-data"][..],
+            &["setup"][..],
+            &["status"][..],
+        ] {
             let mut short_args = vec!["maonline"];
             short_args.extend_from_slice(command);
             short_args.push("-h");
