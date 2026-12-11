@@ -53,127 +53,172 @@ export MAONLINE_API_KEY=YOUR_API_KEY
 
 検索時は `--key` → `MAONLINE_API_KEY` → 保存済み設定の順で使用します。空の環境変数は無視します。作業ディレクトリの `.env` も読み込みます。`status` は保存済み設定の登録状態を表示します。
 
-## 案件を検索する
-
-```bash
-maonline deals --company 楽天
-maonline deals --min-acquisition-price-jpy 1000000000000
-maonline deals --scheme 株式譲渡 --deal-direction 国内案件 --area 東京都
-```
-
-### コマンド一覧
-
-| コマンド | 概要 |
-|---|---|
-| `deals` | M&A案件を検索します |
-| `setup --key API_KEY` | 利用特約への同意後、APIキーを保存します |
-| `status`（短縮形 `s`） | 保存済みキーの登録状態と設定・データの保存先を表示します |
-
-`status` はキーそのものを表示しません。`-h` と `--help` の出力内容は同じです。
-
-### 検索条件
-
-複数の条件はすべてを満たす案件に絞り込みます。
-
-| オプション | 内容 |
-|---|---|
-| `-c, --company COMPANY_NAME` | 買い手・対象・売り手の企業名で曖昧検索 |
-| `--min-acquisition-price-jpy YEN` | 取得価額の下限（円） |
-| `--max-acquisition-price-jpy YEN` | 取得価額の上限（円） |
-| `-s, --scheme SCHEME` | スキーム名で絞り込み |
-| `-d, --deal-direction CATEGORY` | `国内案件`、`アウトバウンド`、`インバウンド` |
-| `-a, --area AREA` | 当事者の所在地名で絞り込み |
-| `--per-page COUNT` | 1ページの件数（1〜200、既定50） |
-| `--page PAGE` | 取得ページ（1以上、既定1） |
-| `-k, --key API_KEY` | APIキーを明示指定 |
-
-金額は0〜9223372036854775807の整数で、下限は上限以下にします。スキームは `株式譲渡`、`事業譲渡`、`株式交換`、`株式移転`、`株式交付`、`合併`、`会社分割`、`第三者割当増資`、`未定`、`その他` から選びます。
-
-### 検索結果
-
-指定した1ページだけを取得し、`data` と `meta` を持つJSONを標準出力に書き出します。以下は架空の案件です。
-
-```json
-{
-  "data": [
-    {
-      "id": 12345,
-      "disclosed_on": "2026-06-15",
-      "title": "サンプル製造、対象事業を子会社化",
-      "scheme": "株式譲渡",
-      "sub_schemes": [
-        "TOB",
-        "MBO"
-      ],
-      "industry_relationship": "異業種",
-      "deal_direction": "国内案件",
-      "acquisition_price_jpy": 10000000000,
-      "transaction_value_jpy": null,
-      "buyer": {
-        "name": "サンプル製造",
-        "securities_code": "12AB",
-        "corporate_number": "0123456789012",
-        "industry": "機械",
-        "area": "東京都"
-      },
-      "target": {
-        "name": "対象事業",
-        "securities_code": null,
-        "corporate_number": null,
-        "industry": null,
-        "area": null
-      },
-      "seller": {
-        "name": "株主",
-        "securities_code": null,
-        "corporate_number": null,
-        "industry": null,
-        "area": null
-      }
-    }
-  ],
-  "meta": {
-    "current_page": 1,
-    "next_page": null,
-    "prev_page": null,
-    "total_pages": 1,
-    "total_count": 1
-  }
-}
-```
-
-`meta.total_count` は検索条件に該当する総件数です。`next_page` が数値なら同じ条件と `--page` で続きのページを取得できます。最終ページでは `next_page` が `null` になります。
-
-取得価額と取引総額は別の値です。非公表・未確定などの金額、未収録の公表日・分類・当事者情報は `null` を保持します。証券コードと法人番号は文字列です。TOB/MBO の追加分類は `sub_schemes` 配列で、分類なしは空配列です。
-
-```bash
-maonline deals --company 楽天 --per-page 20 --page 2 > deals.json
-jq -r '.data[] | [.disclosed_on, .buyer.name, .target.name] | @tsv' deals.json
-```
-
-### 0.1.0 の破壊的変更
-
-- `ma-data`・`m` を廃止し、`deals` に統一しました。
-- 出力をJSON配列から `data`・`meta` を持つオブジェクトに変更しました。
-- 既定の全件取得を廃止し、既定50件の1ページ取得に変更しました。`--limit` は廃止し、`--per-page` を使用します。
-- `--min-price`・`--max-price` は `--min-acquisition-price-jpy`・`--max-acquisition-price-jpy` に変更しました。
-- `--inout` は `--deal-direction` に変更しました。スキームと国内外区分には日本語ラベルを指定します。
-- JSONの項目名と型を新しい案件APIに合わせました。例: `disdate` → `disclosed_on`、`buyer_info.code` → `buyer.securities_code`。
-
-現在の実装は案件一覧の検索に対応します。全件取得オプション、追加の検索条件、案件詳細コマンドは後続の実装対象です。
-
-## 診断ログ
-
-`-v`・`-vv` で詳細を表示し、`-q`・`-qq`・`-qqq` でログを減らします。サブコマンドの前後で指定できます。ログは標準エラーへ出力します。
+通信状況を調べる場合は `-v`、ログを減らす場合は `-q` を指定します。診断ログは標準エラーへ、検索結果のJSONは標準出力へ出力します。
 
 ```bash
 maonline -v deals --company ストライク > deals.json
 ```
 
+## ユースケース
+
+以下のレスポンス例は、主要なフィールドと検索結果を抜粋しています。
+
+### 楽天が関係するM&A案件を調べる
+
+買い手、対象、売り手のいずれかに指定した企業名を含むM&A案件を検索します。
+
+```bash
+maonline deals --company 楽天
+```
+
+```json
+{
+  "data": [
+    {
+      "disclosed_on": "2018-01-29",
+      "title": "楽天＜4755＞、野村HD＜8604＞傘下の朝日火災をTOBで買収へ",
+      "acquisition_price_jpy": 44998391232,
+      "transaction_value_jpy": 44998391232,
+      "scheme": "株式譲渡",
+      "sub_schemes": [
+        "TOB"
+      ],
+      "deal_direction": "国内案件",
+      "buyer": {
+        "name": "楽天(株)",
+        "securities_code": "4755",
+        "industry": "IT・ソフトウエア",
+        "area": "東京都"
+      },
+      "target": {
+        "name": "朝日火災海上保険(株)",
+        "securities_code": null,
+        "industry": "証券・商品先物",
+        "area": "東京都"
+      },
+      "seller": {
+        "name": "野村ホールディングス(株)",
+        "securities_code": "8604",
+        "industry": "証券・商品先物",
+        "area": "東京都"
+      }
+    }
+  ]
+}
+```
+
+### 1兆円以上の規模のM&A案件を抽出する
+
+買収金額の下限を指定して、大型案件を絞り込みます。
+
+```bash
+maonline deals --min-acquisition-price-jpy 1000000000000
+```
+
+```json
+{
+  "data": [
+    {
+      "disclosed_on": "2025-06-03",
+      "title": "トヨタグループ、豊田自動織機＜6201＞をTOBで非公開化",
+      "acquisition_price_jpy": 5920924771888,
+      "transaction_value_jpy": 5920924771888,
+      "scheme": "株式譲渡",
+      "sub_schemes": [
+        "TOB"
+      ],
+      "deal_direction": "国内案件",
+      "buyer": {
+        "name": "トヨタ不動産(株)",
+        "securities_code": null,
+        "industry": "住宅・不動産",
+        "area": "東京都"
+      },
+      "target": {
+        "name": "(株)豊田自動織機",
+        "securities_code": "6201",
+        "industry": "輸送用機器",
+        "area": "愛知県"
+      },
+      "seller": {
+        "name": "株主",
+        "securities_code": null,
+        "industry": null,
+        "area": null
+      }
+    }
+  ]
+}
+```
+
+## コマンドリファレンス
+
+### コマンド一覧
+
+| コマンド | 短縮形 | 概要 |
+|---|---|---|
+| `deals` | － | M&A案件を検索します |
+| `setup` | － | API キーを登録します |
+| `status` | `s` | 設定状態を確認します |
+
+各コマンドの詳細はヘルプでも確認できます。`-h` と `--help` の出力内容は同じです。
+
+```bash
+maonline --help
+maonline deals --help
+```
+
+### 検索結果の件数・ページ指定
+
+`deals` では、次のオプションを使えます。
+
+| オプション | 内容 |
+|---|---|
+| `--per-page COUNT` | 1ページの取得件数（1〜200、既定は50） |
+| `--page PAGE` | 取得するページ番号（1以上、既定は1） |
+
+指定した1ページを取得し、案件の配列 `data` とページ情報 `meta` をJSONで出力します。`meta.total_count` は該当する総件数、`meta.next_page` は次のページ番号です。最終ページでは `null` になります。
+
+```bash
+maonline deals --company 楽天 --per-page 20 --page 2
+```
+
+### `deals`
+
+企業名、買収金額、スキーム、国内外区分、エリアを組み合わせてM&A案件を絞り込みます。
+
+| オプション | 内容 |
+|---|---|
+| `-c, --company COMPANY_NAME` | 買い手・対象・売り手の企業名で曖昧検索 |
+| `--min-acquisition-price-jpy YEN` | 取得価額の下限を円単位で指定 |
+| `--max-acquisition-price-jpy YEN` | 取得価額の上限を円単位で指定 |
+| `-s, --scheme SCHEME` | スキーム名で絞り込み（例: 株式譲渡） |
+| `-d, --deal-direction CATEGORY` | 国内外区分で絞り込み（国内案件・アウトバウンド・インバウンド） |
+| `-a, --area AREA` | 対象エリア名で絞り込み |
+| `-k, --key API_KEY` | API キーを明示的に指定する場合 |
+
+取得価額は0以上の整数で、下限が上限以下になるよう指定します。
+
+### `setup`
+
+```text
+maonline setup --key API_KEY
+```
+
+利用特約のURLと同意確認を表示し、同意すると M&A Online API キーを登録します。再登録時も同意確認を行います。
+
+### `status`
+
+```text
+maonline status
+```
+
+API キーの登録状態、設定ファイルのパス、データディレクトリを表示します。API キーそのものは表示しません。
+
 ## 開発者向け情報
 
-開発環境、テスト、リリース手順は [Development Guide](docs/development.md) を参照してください。
+開発環境の準備、実装構成、テスト、リリース手順は [Development Guide](docs/development.md) を参照してください。
 
 ## ライセンス
 
-[Apache License 2.0](LICENSE) で提供します。
+このソフトウェアは [Apache License 2.0](LICENSE) で提供します。
