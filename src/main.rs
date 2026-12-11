@@ -41,13 +41,14 @@ struct Cli {
 enum SubCommand {
     #[command(
         about = "M&A案件を検索します",
-        after_help = "複数の検索条件を指定した場合は、すべての条件で絞り込みます。\n\n\
+        after_help = "複数の検索条件を指定した場合は、すべての条件で絞り込みます。\n\
+                      繰り返し指定できる条件はOR、--sub-scheme はANDで絞り込みます。\n\n\
                       使用例:\n  \
                       maonline deals --company 楽天\n  \
                       maonline deals --min-acquisition-price-jpy 1000000000000\n  \
                       maonline deals --area 東京都 --deal-direction 国内案件"
     )]
-    Deals(crate::deals::command::DealsArgs),
+    Deals(Box<crate::deals::command::DealsArgs>),
     #[command(
         about = "M&A Online API の API キーを登録します",
         after_help = "利用特約（https://maonline.jp/pages/policy_researchkit）を確認し、同意すると API キーを保存します。\n\
@@ -87,7 +88,7 @@ async fn run(cli: Cli) -> anyhow::Result<()> {
     };
     tracing::debug!(command, "command started");
     match cli.subcommand {
-        SubCommand::Deals(command) => crate::deals::command::run(command).await?,
+        SubCommand::Deals(command) => crate::deals::command::run(*command).await?,
         SubCommand::Setup(command) => crate::app_config::run_setup(command)?,
         SubCommand::Status => print_status()?,
     }
