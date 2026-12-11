@@ -45,20 +45,6 @@ M&A Online の管理者から API キーを取得し、最初に登録します�
 maonline setup --key YOUR_API_KEY
 ```
 
-環境変数で指定することもできます。
-
-```bash
-export MAONLINE_API_KEY=YOUR_API_KEY
-```
-
-検索時は `--key` → `MAONLINE_API_KEY` → 保存済み設定の順で使用します。空の環境変数は無視します。作業ディレクトリの `.env` も読み込みます。`status` は保存済み設定の登録状態を表示します。
-
-通信状況を調べる場合は `-v`、ログを減らす場合は `-q` を指定します。診断ログは標準エラーへ、検索結果のJSONは標準出力へ出力します。
-
-```bash
-maonline -v deals --company ストライク > deals.json
-```
-
 ## ユースケース
 
 以下のレスポンス例は、主要なフィールドと検索結果を抜粋しています。
@@ -77,30 +63,14 @@ maonline deals --company 楽天
     {
       "disclosed_on": "2018-01-29",
       "title": "楽天＜4755＞、野村HD＜8604＞傘下の朝日火災をTOBで買収へ",
-      "acquisition_price_jpy": 44998391232,
-      "transaction_value_jpy": 44998391232,
-      "scheme": "株式譲渡",
-      "sub_schemes": [
-        "TOB"
-      ],
-      "deal_direction": "国内案件",
       "buyer": {
-        "name": "楽天(株)",
-        "securities_code": "4755",
-        "industry": "IT・ソフトウエア",
-        "area": "東京都"
+        "name": "楽天(株)"
       },
       "target": {
-        "name": "朝日火災海上保険(株)",
-        "securities_code": null,
-        "industry": "証券・商品先物",
-        "area": "東京都"
+        "name": "朝日火災海上保険(株)"
       },
       "seller": {
-        "name": "野村ホールディングス(株)",
-        "securities_code": "8604",
-        "industry": "証券・商品先物",
-        "area": "東京都"
+        "name": "野村ホールディングス(株)"
       }
     }
   ]
@@ -121,47 +91,31 @@ maonline deals --min-acquisition-price-jpy 1000000000000
     {
       "disclosed_on": "2025-06-03",
       "title": "トヨタグループ、豊田自動織機＜6201＞をTOBで非公開化",
-      "acquisition_price_jpy": 5920924771888,
-      "transaction_value_jpy": 5920924771888,
-      "scheme": "株式譲渡",
-      "sub_schemes": [
-        "TOB"
-      ],
-      "deal_direction": "国内案件",
-      "buyer": {
-        "name": "トヨタ不動産(株)",
-        "securities_code": null,
-        "industry": "住宅・不動産",
-        "area": "東京都"
-      },
-      "target": {
-        "name": "(株)豊田自動織機",
-        "securities_code": "6201",
-        "industry": "輸送用機器",
-        "area": "愛知県"
-      },
-      "seller": {
-        "name": "株主",
-        "securities_code": null,
-        "industry": null,
-        "area": null
-      }
+      "acquisition_price_jpy": 5920924771888
     }
   ]
 }
+```
+
+### 検索結果をファイルに保存する
+
+リダイレクトで、検索結果のJSONを保存できます。
+
+```bash
+maonline deals --company 楽天 > deals.json
 ```
 
 ## コマンドリファレンス
 
 ### コマンド一覧
 
-| コマンド | 短縮形 | 概要 |
-|---|---|---|
-| `deals` | － | M&A案件を検索します |
-| `setup` | － | API キーを登録します |
-| `status` | `s` | 設定状態を確認します |
+| コマンド | 概要 |
+|---|---|
+| `deals` | M&A案件を検索します |
+| `setup` | API キーを登録します |
+| `status` | 設定状態を確認します |
 
-各コマンドの詳細はヘルプでも確認できます。`-h` と `--help` の出力内容は同じです。
+各コマンドの詳細はヘルプで確認できます。
 
 ```bash
 maonline --help
@@ -170,14 +124,12 @@ maonline deals --help
 
 ### 検索結果の件数・ページ指定
 
-`deals` では、次のオプションを使えます。
+検索結果は既定で50件取得します。件数やページは次のオプションで指定できます。
 
 | オプション | 内容 |
 |---|---|
 | `--per-page COUNT` | 1ページの取得件数（1〜200、既定は50） |
 | `--page PAGE` | 取得するページ番号（1以上、既定は1） |
-
-指定した1ページを取得し、案件の配列 `data` とページ情報 `meta` をJSONで出力します。`meta.total_count` は該当する総件数、`meta.next_page` は次のページ番号です。最終ページでは `null` になります。
 
 ```bash
 maonline deals --company 楽天 --per-page 20 --page 2
@@ -197,15 +149,21 @@ maonline deals --company 楽天 --per-page 20 --page 2
 | `-a, --area AREA` | 対象エリア名で絞り込み |
 | `-k, --key API_KEY` | API キーを明示的に指定する場合 |
 
-取得価額は0以上の整数で、下限が上限以下になるよう指定します。
-
 ### `setup`
 
 ```text
 maonline setup --key API_KEY
 ```
 
-利用特約のURLと同意確認を表示し、同意すると M&A Online API キーを登録します。再登録時も同意確認を行います。
+利用特約を確認し、同意すると API キーを保存します。
+
+環境変数で指定することもできます。
+
+```bash
+export MAONLINE_API_KEY=YOUR_API_KEY
+```
+
+検索時は `--key`、`MAONLINE_API_KEY`、保存済み設定の順に使用します。
 
 ### `status`
 
@@ -214,6 +172,14 @@ maonline status
 ```
 
 API キーの登録状態、設定ファイルのパス、データディレクトリを表示します。API キーそのものは表示しません。
+
+### ログ
+
+通信状況を調べる場合は `-v`、ログを減らす場合は `-q` を指定します。ログは標準エラーへ出力します。
+
+```bash
+maonline -v deals --company ストライク > deals.json
+```
 
 ## 開発者向け情報
 
