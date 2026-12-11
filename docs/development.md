@@ -36,7 +36,7 @@ cargo fmt --check
 cargo check --locked
 cargo test --locked
 cargo run -- --help
-cargo run -- ma-data --help
+cargo run -- deals --help
 cargo run -- setup --help
 cargo run -- status --help
 ```
@@ -47,10 +47,10 @@ cargo run -- status --help
 node --test .github/scripts/publish.test.mjs
 ```
 
-通常のテストは外部 API に接続しません。登録済み API キーを使う疎通確認は個別に実行します。
+API契約の架空のレスポンスは `tests/fixtures/deals.json` で管理します。通常のテストは外部 API に接続しません。登録済み API キーを使う疎通確認は個別に実行します。
 
 ```bash
-cargo run -- ma-data --company ストライク
+cargo run -- deals --company ストライク
 ```
 
 ## プロジェクト構成
@@ -67,7 +67,7 @@ cargo run -- ma-data --company ストライク
 │   ├── app_config.rs
 │   ├── app_paths.rs
 │   ├── main.rs
-│   └── ma_data/
+│   └── deals/
 ├── Cargo.toml
 ├── release-plz.toml
 └── README.md
@@ -76,18 +76,22 @@ cargo run -- ma-data --company ストライク
 主な責務は次の通りです。
 
 - `src/main.rs`: CLI のサブコマンド、ヘルプ、実行フローを定義します。
-- `src/api_client.rs`: 共通HTTPクライアント、タイムアウト、再試行、ページ取得を担当します。
+- `src/api_client.rs`: 共通HTTPクライアント、タイムアウト、再試行を担当します。
 - `src/app_config.rs`: API キーの保存、読込、解決を担当します。
 - `src/app_paths.rs`: OS 標準の設定・データ保存先を解決します。
-- `src/ma_data/`: M&A 案件の検索と出力モデルへの変換を担当します。
+- `src/deals/`: M&A 案件の検索と出力モデルへの変換を担当します。
 
 ## API クライアントの構成
 
-`src/ma_data/` は、CLI 引数と実行処理を持つ `command.rs`、HTTP 通信を行う `requester.rs`、API レスポンスを表す `raw_response.rs`、外部出力用モデルに分かれています。
+`src/deals/` は、CLI 引数と実行処理を持つ `command.rs`、HTTP 通信を行う `requester.rs`、API レスポンスを表す `raw_response.rs`、外部出力用モデルに分かれています。
 
 HTTP 通信は `api_client.rs` に集約しています。接続タイムアウトは5秒、1リクエストは30秒です。通信失敗と HTTP 429・500・502・503・504 は最大3回再試行します。待機は指数バックオフと `Retry-After`（秒数またはHTTP日時）に対応し、1回あたり最大30秒です。認証失敗や不正なJSONは再試行せず、エラーを分類して返します。
 
-API キーは Bearer 認証として送信します。M&A 案件の検索は、既定では1ページ200件で取得し、`next_page` がある間は後続ページを結合します。`--limit` に1〜200を指定した場合は、その値を `per_page` に、`--page` を `page` に渡して指定ページのみ取得します。`--limit 0` は全件取得で、この場合は `--page 1` のみ使用できます。出力は標準出力へ整形済み JSON として書き出し、エラーは `anyhow` のコンテキストを付けて呼び出し元へ返します。
+API キーは Bearer 認証として送信します。案件一覧は `/research/api/v1/deals` から指定した1ページだけを取得します。`--per-page` は1〜200（既定50）、`--page` は1以上（既定1）です。ページのオフセットはサーバーの符号付き64ビット上限を超えないことを検証します。後続ページへ自動では進みません。
+
+`raw_response.rs` の受信専用型（`Deserialize`）と `data.rs` の内部・出力型（`Serialize`）を分離しています。案件、当事者、ページ情報を `From` で明示的に変換し、APIとの結合をこの境界に閉じ込めます。項目が同じでも変換を省略しないでください。受信した未知の項目は出力へ自動追加しません。分類の出力は文字列として将来のラベルを保持します。
+
+出力は `data` と `meta` を持つ整形済みJSONです。`meta` は `current_page`、`next_page`、`prev_page`、`total_pages`、`total_count` を保持します。案件の欠損値は `null`、追加分類なしは空配列、証券コードと法人番号は文字列です。エラーは `anyhow` のコンテキストを付けて返します。
 
 API 項目やクエリパラメータを変更する場合は、次を合わせて確認してください。
 
@@ -109,12 +113,12 @@ API 項目やクエリパラメータを変更する場合は、次を合わせ�
 単体テストでは、主に次を確認します。
 
 - CLI ヘルプと引数の解析
-- API クエリの組み立てとURLエンコード
+- 新しいAPIクエリの組み立てとURLエンコード
 - API レスポンスのデシリアライズ
 - 外部出力モデルへの変換
-- ローカル模擬HTTPサーバー（wiremock）での認証ヘッダー、ページ取得、429・5xxの再試行、401・不正JSON・タイムアウト
+- ローカル模擬HTTPサーバー（wiremock）での認証ヘッダー、指定した1ページの取得、429・5xxの再試行、401・不正JSON・タイムアウト
 - 空白入力・金額の範囲の検証、および検索文字列の前後空白の除去
-- 件数・ページ指定、指定ページ取得後の停止、部分的な最終ページと空ページ
+- 件数・ページ指定、後続ページを取得しないこと、空ページとページメタデータの保持
 
 外部 API の可用性や実データに依存する確認は自動テストへ含めず、登録済み API キーを使って手動で確認します。API キーそのものをテストコード、ログ、コミットへ含めないでください。
 

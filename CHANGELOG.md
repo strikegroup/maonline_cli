@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.1.0] - Unreleased
+
+### Breaking changes
+
+- 案件一覧を `/deals` と新しいJSON項目へ移行し、CLIを `deals` に統一。
+- 出力を `data`・`meta` を持つJSONオブジェクトへ変更。
+- 既定50件の1ページ取得とし、`--limit` を `--per-page` に変更。
+- 取得価額の引数名を `--min-acquisition-price-jpy`・`--max-acquisition-price-jpy` に変更。
+- 国内外区分を `--deal-direction` に変更し、スキーム・国内外区分に日本語ラベルを採用。
+
+### Changed
+
+- API受信型と内部・出力型の分離を維持し、当事者・ページ情報を含めて明示的に変換。
+- 欠損値、法人番号、英数字の証券コード、追加分類の配列に対応。
+
 ## [0.0.5](https://github.com/strikegroup/maonline_cli/compare/v0.0.4...v0.0.5) - 2026-11-24
 
 ### Added

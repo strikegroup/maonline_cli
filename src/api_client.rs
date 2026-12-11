@@ -22,7 +22,6 @@ pub(crate) enum ErrorKind {
     Timeout,
     Network,
     InvalidResponse,
-    InvalidPagination,
 }
 
 #[derive(Debug)]
@@ -44,7 +43,6 @@ impl fmt::Display for ApiError {
             ErrorKind::Timeout => "API request timed out",
             ErrorKind::Network => "failed to communicate with the API",
             ErrorKind::InvalidResponse => "API returned an invalid JSON response",
-            ErrorKind::InvalidPagination => "API returned a non-advancing page number",
         };
         write!(f, "{message}")?;
         if let Some(status) = self.status {
@@ -189,38 +187,6 @@ impl ApiClient {
         }
         unreachable!("request policy always allows at least one attempt")
     }
-
-    pub(crate) async fn get_pages<R: DeserializeOwned, T>(
-        &self,
-        path: &str,
-        pagination: crate::pagination::Pagination,
-        query: impl Fn(u32) -> Vec<(&'static str, String)>,
-        unpack: impl Fn(R) -> (Vec<T>, Option<u32>),
-    ) -> Result<Vec<T>, ApiError> {
-        let url = self.endpoint(path);
-        let mut items = Vec::new();
-        let mut page = pagination.page;
-        loop {
-            tracing::debug!(page, "fetching API page");
-            let response = self.get_json(&url, &query(page)).await?;
-            let (data, next_page) = unpack(response);
-            items.extend(data);
-            if pagination.limit > 0 {
-                items.truncate(pagination.limit as usize);
-                return Ok(items);
-            }
-            match next_page {
-                None => return Ok(items),
-                Some(next) if next > page => page = next,
-                Some(_) => {
-                    return Err(ApiError {
-                        kind: ErrorKind::InvalidPagination,
-                        status: None,
-                    });
-                }
-            }
-        }
-    }
 }
 
 fn transport_error(error: &reqwest::Error) -> ApiError {
@@ -338,7 +304,7 @@ mod tests {
         for status in [429, 500, 502, 503, 504] {
             let server = MockServer::start().await;
             Mock::given(method("GET"))
-                .and(path("/ma_data/"))
+                .and(path("/deals"))
                 .and(header("authorization", "Bearer test-key"))
                 .respond_with(ResponseTemplate::new(status).insert_header("Retry-After", "0"))
                 .up_to_n_times(1)
@@ -353,7 +319,7 @@ mod tests {
                 .await;
             let client = ApiClient::for_test(&format!("{}/", server.uri()));
             let result: Value = client
-                .get_json(&client.endpoint("ma_data/"), &[])
+                .get_json(&client.endpoint("deals"), &[])
                 .await
                 .unwrap();
             assert_eq!(result, json!({"ok":true}));
@@ -370,7 +336,7 @@ mod tests {
             .await;
         let client = ApiClient::for_test(&format!("{}/", server.uri()));
         let error = client
-            .get_json::<Value>(&client.endpoint("ma_data/"), &[])
+            .get_json::<Value>(&client.endpoint("deals"), &[])
             .await
             .unwrap_err();
         assert_eq!(error.kind, ErrorKind::Server);
@@ -393,7 +359,7 @@ mod tests {
                 .await;
             let client = ApiClient::for_test(&format!("{}/", server.uri()));
             let error = client
-                .get_json::<Value>(&client.endpoint("ma_data/"), &[])
+                .get_json::<Value>(&client.endpoint("deals"), &[])
                 .await
                 .unwrap_err();
             assert_eq!(error.kind, kind);
@@ -425,65 +391,9 @@ mod tests {
         )
         .unwrap();
         let error = client
-            .get_json::<Value>(&client.endpoint("ma_data/"), &[])
+            .get_json::<Value>(&client.endpoint("deals"), &[])
             .await
             .unwrap_err();
         assert_eq!(error.kind, ErrorKind::Timeout);
-    }
-
-    #[derive(serde::Deserialize)]
-    struct Page {
-        data: Vec<u32>,
-        next_page: Option<u32>,
-    }
-
-    #[tokio::test]
-    async fn rejects_non_advancing_pages_and_propagates_later_page_errors() {
-        for next in [0, 1] {
-            let server = MockServer::start().await;
-            Mock::given(method("GET"))
-                .respond_with(
-                    ResponseTemplate::new(200)
-                        .set_body_json(json!({"data": [1], "next_page": next})),
-                )
-                .expect(1)
-                .mount(&server)
-                .await;
-            let client = ApiClient::for_test(&format!("{}/", server.uri()));
-            let error = client
-                .get_pages::<Page, _>(
-                    "ma_data/",
-                    Default::default(),
-                    |page| vec![("page", page.to_string())],
-                    |page| (page.data, page.next_page),
-                )
-                .await
-                .unwrap_err();
-            assert_eq!(error.kind, ErrorKind::InvalidPagination);
-        }
-        let server = MockServer::start().await;
-        Mock::given(wiremock::matchers::query_param("page", "1"))
-            .respond_with(
-                ResponseTemplate::new(200).set_body_json(json!({"data":[1],"next_page":2})),
-            )
-            .expect(1)
-            .mount(&server)
-            .await;
-        Mock::given(wiremock::matchers::query_param("page", "2"))
-            .respond_with(ResponseTemplate::new(401))
-            .expect(1)
-            .mount(&server)
-            .await;
-        let client = ApiClient::for_test(&format!("{}/", server.uri()));
-        let error = client
-            .get_pages::<Page, _>(
-                "ma_data/",
-                Default::default(),
-                |page| vec![("page", page.to_string())],
-                |page| (page.data, page.next_page),
-            )
-            .await
-            .unwrap_err();
-        assert_eq!(error.kind, ErrorKind::Authentication);
     }
 }

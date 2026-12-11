@@ -1,0 +1,46 @@
+{
+  "data": [
+    {
+      "id": 12345,
+      "disclosed_on": "2026-06-15",
+      "title": "サンプル製造、対象事業を子会社化",
+      "scheme": "株式譲渡",
+      "sub_schemes": [
+        "TOB",
+        "MBO"
+      ],
+      "industry_relationship": "異業種",
+      "deal_direction": "国内案件",
+      "acquisition_price_jpy": 10000000000,
+      "transaction_value_jpy": null,
+      "buyer": {
+        "name": "サンプル製造",
+        "securities_code": "12AB",
+        "corporate_number": "0123456789012",
+        "industry": "機械",
+        "area": "東京都"
+      },
+      "target": {
+        "name": "対象事業",
+        "securities_code": null,
+        "corporate_number": null,
+        "industry": null,
+        "area": null
+      },
+      "seller": {
+        "name": "株主",
+        "securities_code": null,
+        "corporate_number": null,
+        "industry": null,
+        "area": null
+      }
+    }
+  ],
+  "meta": {
+    "current_page": 2,
+    "next_page": 3,
+    "prev_page": 1,
+    "total_pages": 4,
+    "total_count": 180
+  }
+}
