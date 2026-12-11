@@ -11,6 +11,18 @@ pub(super) struct RawResponse {
 }
 
 #[derive(Debug, Deserialize)]
+pub(super) struct RawDealDetail {
+    #[serde(flatten)]
+    pub(super) deal: RawDeal,
+    pub(super) article: Option<String>,
+    pub(super) source_url: Option<String>,
+    pub(super) executed_on: Option<String>,
+    pub(super) planned_execution_on: Option<String>,
+    pub(super) acquisition_price_status: Option<String>,
+    pub(super) transaction_value_status: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
 pub(super) struct RawDeal {
     pub(super) id: i64,
     pub(super) disclosed_on: Option<String>,

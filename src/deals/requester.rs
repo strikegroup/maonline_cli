@@ -4,7 +4,10 @@
 
 use crate::api_client::ApiClient;
 
-use super::{data::DealList, raw_response::RawResponse};
+use super::{
+    data::{DealDetail, DealList},
+    raw_response::{RawDealDetail, RawResponse},
+};
 
 use super::search::{SearchCriteria, SearchFilters, SubSchemeFilter};
 
@@ -30,6 +33,20 @@ async fn request_with_client(
         )
         .await?;
     Ok(DealList::from(response))
+}
+
+pub(super) async fn request_deal(id: i64, api_key: &str) -> anyhow::Result<DealDetail> {
+    let client = ApiClient::new(api_key)?;
+    Ok(request_detail_with_client(id, &client).await?)
+}
+
+async fn request_detail_with_client(
+    id: i64,
+    client: &ApiClient,
+) -> Result<DealDetail, crate::api_client::ApiError> {
+    let url = client.endpoint(&format!("deals/{id}"));
+    let response = client.get_json::<RawDealDetail>(&url, &[]).await?;
+    Ok(DealDetail::from(response))
 }
 
 fn query_parameters(
@@ -113,6 +130,71 @@ mod tests {
     use serde_json::{Value, json};
     use wiremock::matchers::{header, method, path, query_param};
     use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    #[tokio::test]
+    async fn fetches_detail_by_id_from_search_results() {
+        let server = MockServer::start().await;
+        let list: Value =
+            serde_json::from_str(include_str!("../../tests/fixtures/deals.json")).unwrap();
+        let mut detail = list["data"][0].clone();
+        detail["article"] = json!("案件の本文");
+        detail["source_url"] = json!("https://example.org/disclosure");
+        detail["executed_on"] = Value::Null;
+        detail["planned_execution_on"] = json!("2026-12-31");
+        detail["acquisition_price_status"] = json!("通常");
+        detail["transaction_value_status"] = Value::Null;
+
+        let mut api_detail = detail.clone();
+        api_detail["internal"] = json!("internal value");
+        Mock::given(method("GET"))
+            .and(path("/research/api/v1/deals"))
+            .and(header("authorization", "Bearer test-key"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(list))
+            .expect(1)
+            .mount(&server)
+            .await;
+        Mock::given(method("GET"))
+            .and(path("/research/api/v1/deals/12345"))
+            .and(header("authorization", "Bearer test-key"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(api_detail))
+            .expect(1)
+            .mount(&server)
+            .await;
+        let client = ApiClient::for_test(&format!("{}/research/api/v1/", server.uri()));
+        let criteria = SearchCriteria::new(SearchFilters::default()).unwrap();
+
+        let result = request_with_client(&criteria, Default::default(), &client)
+            .await
+            .unwrap();
+        let output = serde_json::to_value(result).unwrap();
+        let id = output["data"][0]["id"].as_i64().unwrap();
+        let result = request_detail_with_client(id, &client).await.unwrap();
+
+        assert_eq!(serde_json::to_value(result).unwrap(), detail);
+        assert!(
+            server.received_requests().await.unwrap()[1]
+                .url
+                .query()
+                .is_none()
+        );
+    }
+
+    #[tokio::test]
+    async fn reports_unknown_deal_without_retrying() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/deals/12345"))
+            .respond_with(ResponseTemplate::new(404).set_body_json(json!({"error": "not_found"})))
+            .expect(1)
+            .mount(&server)
+            .await;
+        let client = ApiClient::for_test(&format!("{}/", server.uri()));
+        let error = request_detail_with_client(12345, &client)
+            .await
+            .unwrap_err();
+        assert_eq!(error.kind, crate::api_client::ErrorKind::NotFound);
+        assert_eq!(error.status, Some(reqwest::StatusCode::NOT_FOUND));
+    }
 
     #[tokio::test]
     async fn sends_new_filters_and_preserves_the_selected_page_envelope() {

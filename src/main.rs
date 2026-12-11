@@ -50,9 +50,14 @@ enum SubCommand {
     )]
     Deals(Box<crate::deals::command::DealsArgs>),
     #[command(
+        about = "M&A案件の詳細を取得します",
+        after_help = "検索結果に含まれる案件IDを指定します。\n\n使用例:\n  maonline deal 12345"
+    )]
+    Deal(crate::deals::command::DealArgs),
+    #[command(
         about = "M&A Online API の API キーを登録します",
         after_help = "利用特約（https://maonline.jp/pages/policy_researchkit）を確認し、同意すると API キーを保存します。\n\
-                      登録後は、deals コマンドで API キーを指定する必要はありません。\n\n\
+                      登録後は、deals・deal コマンドで API キーを指定する必要はありません。\n\n\
                       使用例:\n  maonline setup --key YOUR_API_KEY"
     )]
     Setup(crate::app_config::SetupArgs),
@@ -83,12 +88,14 @@ async fn main() -> std::process::ExitCode {
 async fn run(cli: Cli) -> anyhow::Result<()> {
     let command = match &cli.subcommand {
         SubCommand::Deals(_) => "deals",
+        SubCommand::Deal(_) => "deal",
         SubCommand::Setup(_) => "setup",
         SubCommand::Status => "status",
     };
     tracing::debug!(command, "command started");
     match cli.subcommand {
         SubCommand::Deals(command) => crate::deals::command::run(*command).await?,
+        SubCommand::Deal(command) => crate::deals::command::run_detail(command).await?,
         SubCommand::Setup(command) => crate::app_config::run_setup(command)?,
         SubCommand::Status => print_status()?,
     }
@@ -193,6 +200,7 @@ mod tests {
                 &["deals"][..],
                 "maonline deals --area 東京都 --deal-direction 国内案件",
             ),
+            (&["deal"][..], "maonline deal 12345"),
             (&["setup"][..], "maonline setup --key YOUR_API_KEY"),
             (&["status"][..], "maonline status"),
         ] {
@@ -222,7 +230,13 @@ mod tests {
 
     #[test]
     fn short_and_long_help_flags_have_identical_output() {
-        for command in [&[][..], &["deals"][..], &["setup"][..], &["status"][..]] {
+        for command in [
+            &[][..],
+            &["deals"][..],
+            &["deal"][..],
+            &["setup"][..],
+            &["status"][..],
+        ] {
             let mut short_args = vec!["maonline"];
             short_args.extend_from_slice(command);
             short_args.push("-h");

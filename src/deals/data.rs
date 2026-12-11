@@ -4,12 +4,24 @@
 
 use serde::Serialize;
 
-use super::raw_response::{RawDeal, RawMeta, RawParty, RawResponse};
+use super::raw_response::{RawDeal, RawDealDetail, RawMeta, RawParty, RawResponse};
 
 #[derive(Debug, Serialize)]
 pub(super) struct DealList {
     pub(super) data: Vec<Deal>,
     pub(super) meta: PaginationMeta,
+}
+
+#[derive(Debug, Serialize)]
+pub(super) struct DealDetail {
+    #[serde(flatten)]
+    deal: Deal,
+    article: Option<String>,
+    source_url: Option<String>,
+    executed_on: Option<String>,
+    planned_execution_on: Option<String>,
+    acquisition_price_status: Option<String>,
+    transaction_value_status: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -71,6 +83,20 @@ impl From<RawDeal> for Deal {
             buyer: Party::from(raw.buyer),
             target: Party::from(raw.target),
             seller: Party::from(raw.seller),
+        }
+    }
+}
+
+impl From<RawDealDetail> for DealDetail {
+    fn from(raw: RawDealDetail) -> Self {
+        Self {
+            deal: Deal::from(raw.deal),
+            article: raw.article,
+            source_url: raw.source_url,
+            executed_on: raw.executed_on,
+            planned_execution_on: raw.planned_execution_on,
+            acquisition_price_status: raw.acquisition_price_status,
+            transaction_value_status: raw.transaction_value_status,
         }
     }
 }

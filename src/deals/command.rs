@@ -121,6 +121,33 @@ impl DealsArgs {
     }
 }
 
+#[derive(clap::Args, Debug)]
+pub struct DealArgs {
+    #[arg(value_name = "ID", value_parser = clap::value_parser!(i64).range(1..),
+        help = "検索結果に含まれる案件ID")]
+    id: i64,
+    #[arg(
+        long,
+        short = 'k',
+        value_name = "API_KEY",
+        help = "API キーを明示的に指定する場合"
+    )]
+    key: Option<String>,
+}
+
+pub async fn run_detail(args: DealArgs) -> anyhow::Result<()> {
+    let api_key = crate::app_config::resolve_api_key(args.key.as_deref())
+        .context("failed to resolve M&A Online API key")?;
+    let deal = super::requester::request_deal(args.id, &api_key)
+        .await
+        .context("failed to request deal details")?;
+    println!(
+        "{}",
+        serde_json::to_string_pretty(&deal).context("failed to serialize deal details to JSON")?
+    );
+    Ok(())
+}
+
 pub async fn run(args: DealsArgs) -> anyhow::Result<()> {
     let (criteria, pagination, key) = args.into_search()?;
     let api_key = crate::app_config::resolve_api_key(key.as_deref())
