@@ -1,6 +1,6 @@
 # M&A Online CLI
 
-[M&A Online](https://maonline.jp/) のM&A案件を、当事者、買収金額、スキームなどの条件で検索するCLIツールです。取得結果は JSON 形式で標準出力に書き出します。
+[M&A Online](https://maonline.jp/) のM&A案件を、当事者、買収金額、スキームなどの条件で検索し、案件の詳細を取得できるCLIツールです。取得結果は JSON 形式で標準出力に書き出します。
 
 ## インストール
 
@@ -47,7 +47,7 @@ maonline setup --key YOUR_API_KEY
 
 ## ユースケース
 
-以下のレスポンス例は、主要なフィールドと検索結果を抜粋しています。
+以下のレスポンス例は、主要なフィールドと検索結果を抜粋しています。案件IDは説明用の値です。
 
 ### 楽天が関係するM&A案件を調べる
 
@@ -61,6 +61,7 @@ maonline deals --company 楽天
 {
   "data": [
     {
+      "id": 12345,
       "disclosed_on": "2018-01-29",
       "title": "楽天＜4755＞、野村HD＜8604＞傘下の朝日火災をTOBで買収へ",
       "buyer": {
@@ -113,6 +114,14 @@ maonline deals --scheme 株式譲渡 --industry-relationship 異業種 --sub-sch
 maonline deals --buyer トヨタ --disclosed-from 2025-01-01 --disclosed-to 2025-12-31
 ```
 
+### 案件の詳細を取得する
+
+検索結果の `id` を指定すると、案件本文や出典URL、実行日などを取得できます。`12345` を検索結果のIDに置き換えてください。
+
+```bash
+maonline deal 12345
+```
+
 ### 検索結果をファイルに保存する
 
 リダイレクトで、検索結果のJSONを保存できます。
@@ -128,6 +137,7 @@ maonline deals --company 楽天 > deals.json
 | コマンド | 概要 |
 |---|---|
 | `deals` | M&A案件を検索します |
+| `deal ID` | 案件IDを指定して詳細を取得します |
 | `setup` | API キーを登録します |
 | `status` | 設定状態を確認します |
 

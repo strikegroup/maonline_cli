@@ -37,6 +37,7 @@ cargo check --locked
 cargo test --locked
 cargo run -- --help
 cargo run -- deals --help
+cargo run -- deal --help
 cargo run -- setup --help
 cargo run -- status --help
 ```
@@ -50,7 +51,9 @@ node --test .github/scripts/publish.test.mjs
 API契約の架空のレスポンスは `tests/fixtures/deals.json` で管理します。通常のテストは外部 API に接続しません。登録済み API キーを使う疎通確認は個別に実行します。
 
 ```bash
-cargo run -- deals --company ストライク
+cargo run -- deals --company ストライク --per-page 1
+# 12345 を検索結果の id に置き換える
+cargo run -- deal 12345
 ```
 
 ## プロジェクト構成
@@ -79,7 +82,7 @@ cargo run -- deals --company ストライク
 - `src/api_client.rs`: 共通HTTPクライアント、タイムアウト、再試行を担当します。
 - `src/app_config.rs`: API キーの保存、読込、解決を担当します。
 - `src/app_paths.rs`: OS 標準の設定・データ保存先を解決します。
-- `src/deals/`: M&A 案件の検索と出力モデルへの変換を担当します。
+- `src/deals/`: M&A 案件の検索・詳細取得と出力モデルへの変換を担当します。
 
 ## API クライアントの構成
 
@@ -87,9 +90,9 @@ cargo run -- deals --company ストライク
 
 `src/deals/` は次の責務に分かれています。
 
-- `command.rs`: clapによるCLI引数の解析、検索条件への変換、認証情報の解決、出力。
+- `command.rs`: clapによるCLI引数の解析、検索条件への変換、認証情報の解決、検索と詳細取得の出力。
 - `search.rs`: CLI・HTTPに依存しない検索条件の型、文字列の正規化、範囲と組み合わせの検証。
-- `requester.rs`: 検証済み検索条件からAPIクエリへの変換、一覧の取得。
+- `requester.rs`: 検証済み検索条件からAPIクエリへの変換、一覧と詳細の取得。
 - `raw_response.rs`: API受信専用型。
 - `data.rs`: 内部・出力型と受信型からの明示的変換。
 
@@ -101,7 +104,9 @@ API キーは Bearer 認証として送信します。案件一覧は `/research
 
 `raw_response.rs` の受信専用型（`Deserialize`）と `data.rs` の内部・出力型（`Serialize`）を分離しています。案件、当事者、ページ情報を `From` で明示的に変換し、APIとの結合をこの境界に閉じ込めます。項目が同じでも変換を省略しないでください。受信した未知の項目は出力へ自動追加しません。分類の出力は文字列として将来のラベルを保持します。
 
-出力は `data` と `meta` を持つ整形済みJSONです。`meta` は `current_page`、`next_page`、`prev_page`、`total_pages`、`total_count` を保持します。案件の欠損値は `null`、追加分類なしは空配列、証券コードと法人番号は文字列です。エラーは `anyhow` のコンテキストを付けて返します。
+一覧の出力は `data` と `meta` を持つ整形済みJSONです。`meta` は `current_page`、`next_page`、`prev_page`、`total_pages`、`total_count` を保持します。案件の欠損値は `null`、追加分類なしは空配列、証券コードと法人番号は文字列です。エラーは `anyhow` のコンテキストを付けて返します。
+
+案件詳細は `/research/api/v1/deals/{id}` から取得します。`deal` は正の64ビット整数を案件IDとして受け取り、認証情報の解決前に検証します。`RawDealDetail` と `DealDetail` はそれぞれ一覧の案件型を内包し、JSONでは共通項目と詳細項目を同じ階層に出力します。詳細は案件1件のJSONオブジェクトです。
 
 API 項目やクエリパラメータを変更する場合は、次を合わせて確認してください。
 
@@ -153,6 +158,7 @@ API 項目やクエリパラメータを変更する場合は、次を合わせ�
 - CLI・HTTPを使わない検索モデルの検証（日付の実在性と範囲、金額範囲、役割の依存条件、空白入力と前後空白の除去）
 - 模擬HTTPサーバーでの全条件の送信、日本語・記号のURLエンコード、複数値の保持、分類なしの空配列表現
 - 件数・ページ指定、後続ページを取得しないこと、空ページとページメタデータの保持
+- 一覧のIDによる詳細取得、詳細項目の欠損値・404・不正IDの扱い
 
 外部 API の可用性や実データに依存する確認は自動テストへ含めず、登録済み API キーを使って手動で確認します。API キーそのものをテストコード、ログ、コミットへ含めないでください。
 
