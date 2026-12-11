@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.1.0](https://github.com/strikegroup/maonline_cli/compare/v0.0.6...v0.1.0) - 2026-12-11
+
+### Added
+
+- 案件IDから詳細を取得するコマンドを追加
+- 案件検索の追加条件と複数値指定に対応
+- [**breaking**] 案件一覧をdeals APIと新しい出力仕様へ移行
+
+### Other
+
+- READMEの検索から詳細取得までの流れを整理
+- 変更履歴の更新をリリース自動化に戻す
+- 案件詳細の利用例と開発手順を追加
+- 追加検索条件の利用例と設計方針を更新
+- 案件検索条件をCLIとHTTPから分離
+- READMEの編集方針をAGENTS.mdに追加
+- READMEの注釈と出力例を初回利用向けに整理
+- READMEをユースケース中心の構成に戻す
+
 ## [0.0.6](https://github.com/strikegroup/maonline_cli/compare/v0.0.5...v0.0.6) - 2026-11-24
 
 ### Fixed
