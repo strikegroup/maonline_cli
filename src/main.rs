@@ -5,9 +5,9 @@
 mod api_client;
 mod app_config;
 mod app_paths;
+mod deals;
 mod input;
 mod logging;
-mod ma_data;
 mod pagination;
 
 use clap::{Command, CommandFactory, FromArgMatches, Parser};
@@ -23,7 +23,7 @@ const HELP_TEMPLATE: &str =
     arg_required_else_help = true,
     after_help = "使用例:\n  \
                   maonline setup --key YOUR_API_KEY\n  \
-                  maonline ma-data --company トヨタ --min-price 1000000000\n\n\
+                  maonline deals --company トヨタ --min-acquisition-price-jpy 1000000000\n\n\
                   各コマンドの詳細は `maonline <COMMAND> --help` で確認できます。"
 )]
 struct Cli {
@@ -41,18 +41,23 @@ struct Cli {
 enum SubCommand {
     #[command(
         about = "M&A案件を検索します",
-        after_help = "複数の検索条件を指定した場合は、すべての条件で絞り込みます。\n\n\
+        after_help = "複数の検索条件を指定した場合は、すべての条件で絞り込みます。\n\
+                      繰り返し指定できる条件はOR、--sub-scheme はANDで絞り込みます。\n\n\
                       使用例:\n  \
-                      maonline ma-data --company 楽天\n  \
-                      maonline ma-data --min-price 1000000000000\n  \
-                      maonline ma-data --area 東京都 --inout IN-IN",
-        visible_alias = "m"
+                      maonline deals --company 楽天\n  \
+                      maonline deals --min-acquisition-price-jpy 1000000000000\n  \
+                      maonline deals --area 東京都 --deal-direction 国内案件"
     )]
-    MaData(crate::ma_data::command::MaDataArgs),
+    Deals(Box<crate::deals::command::DealsArgs>),
+    #[command(
+        about = "M&A案件の詳細を取得します",
+        after_help = "検索結果に含まれる案件IDを指定します。\n\n使用例:\n  maonline deal 12345"
+    )]
+    Deal(crate::deals::command::DealArgs),
     #[command(
         about = "M&A Online API の API キーを登録します",
         after_help = "利用特約（https://maonline.jp/pages/policy_researchkit）を確認し、同意すると API キーを保存します。\n\
-                      登録後は、ma-data コマンドで API キーを指定する必要はありません。\n\n\
+                      登録後は、deals・deal コマンドで API キーを指定する必要はありません。\n\n\
                       使用例:\n  maonline setup --key YOUR_API_KEY"
     )]
     Setup(crate::app_config::SetupArgs),
@@ -82,13 +87,15 @@ async fn main() -> std::process::ExitCode {
 
 async fn run(cli: Cli) -> anyhow::Result<()> {
     let command = match &cli.subcommand {
-        SubCommand::MaData(_) => "ma-data",
+        SubCommand::Deals(_) => "deals",
+        SubCommand::Deal(_) => "deal",
         SubCommand::Setup(_) => "setup",
         SubCommand::Status => "status",
     };
     tracing::debug!(command, "command started");
     match cli.subcommand {
-        SubCommand::MaData(command) => crate::ma_data::command::run(command).await?,
+        SubCommand::Deals(command) => crate::deals::command::run(*command).await?,
+        SubCommand::Deal(command) => crate::deals::command::run_detail(command).await?,
         SubCommand::Setup(command) => crate::app_config::run_setup(command)?,
         SubCommand::Status => print_status()?,
     }
@@ -190,9 +197,10 @@ mod tests {
     fn every_command_has_a_usage_example() {
         for (path, example) in [
             (
-                &["ma-data"][..],
-                "maonline ma-data --area 東京都 --inout IN-IN",
+                &["deals"][..],
+                "maonline deals --area 東京都 --deal-direction 国内案件",
             ),
+            (&["deal"][..], "maonline deal 12345"),
             (&["setup"][..], "maonline setup --key YOUR_API_KEY"),
             (&["status"][..], "maonline status"),
         ] {
@@ -208,21 +216,27 @@ mod tests {
     #[test]
     fn subcommand_help_keeps_operational_details_out_of_root_help() {
         let root_help = render_help(&[]);
-        let ma_data_help = render_help(&["ma-data"]);
+        let deals_help = render_help(&["deals"]);
 
         assert!(!root_help.contains("複数の検索条件を指定した場合"));
-        assert!(ma_data_help.contains("複数の検索条件を指定した場合"));
+        assert!(deals_help.contains("複数の検索条件を指定した場合"));
     }
 
     #[test]
-    fn ma_data_help_explains_api_key_option() {
-        let help = render_help(&["ma-data"]);
+    fn deals_help_explains_api_key_option() {
+        let help = render_help(&["deals"]);
         assert!(help.contains("API キーを明示的に指定する場合"));
     }
 
     #[test]
     fn short_and_long_help_flags_have_identical_output() {
-        for command in [&[][..], &["ma-data"][..], &["setup"][..], &["status"][..]] {
+        for command in [
+            &[][..],
+            &["deals"][..],
+            &["deal"][..],
+            &["setup"][..],
+            &["status"][..],
+        ] {
             let mut short_args = vec!["maonline"];
             short_args.extend_from_slice(command);
             short_args.push("-h");
@@ -240,16 +254,10 @@ mod tests {
         }
     }
     #[test]
-    fn ma_data_accepts_pagination_and_short_options() {
-        for prefix in [vec!["maonline", "ma-data"], vec!["maonline", "m"]] {
-            for options in [
-                vec!["--limit", "20", "--page", "2"],
-                vec!["-l", "200", "-p", "3"],
-                vec!["--limit", "0"],
-            ] {
-                let args: Vec<_> = prefix.iter().chain(&options).copied().collect();
-                cli_command().try_get_matches_from(args).unwrap();
-            }
+    fn deals_accepts_page_selection() {
+        for options in [vec!["--per-page", "20", "--page", "2"], vec!["--page", "3"]] {
+            let args: Vec<_> = ["maonline", "deals"].into_iter().chain(options).collect();
+            cli_command().try_get_matches_from(args).unwrap();
         }
     }
 }
