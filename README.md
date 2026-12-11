@@ -97,6 +97,22 @@ maonline deals --min-acquisition-price-jpy 1000000000000
 }
 ```
 
+### 異業種間のTOB案件を調べる
+
+株式譲渡のうち、異業種間でTOBを伴う案件を検索します。
+
+```bash
+maonline deals --scheme 株式譲渡 --industry-relationship 異業種 --sub-scheme TOB
+```
+
+### 買い手と公表期間を指定する
+
+トヨタが買い手となった案件を、公表日の範囲で絞り込みます。
+
+```bash
+maonline deals --buyer トヨタ --disclosed-from 2025-01-01 --disclosed-to 2025-12-31
+```
+
 ### 検索結果をファイルに保存する
 
 リダイレクトで、検索結果のJSONを保存できます。
@@ -137,17 +153,33 @@ maonline deals --company 楽天 --per-page 20 --page 2
 
 ### `deals`
 
-企業名、買収金額、スキーム、国内外区分、エリアを組み合わせてM&A案件を絞り込みます。
+当事者、公表日、金額、スキームなどを組み合わせてM&A案件を絞り込みます。
 
 | オプション | 内容 |
 |---|---|
 | `-c, --company COMPANY_NAME` | 買い手・対象・売り手の企業名で曖昧検索 |
+| `--buyer NAME` / `--target NAME` / `--seller NAME` | 買い手・対象企業や事業・売り手を指定して名称検索 |
+| `--keyword TEXT` | 当事者名・証券コード・案件タイトルなどを検索 |
+| `--disclosed-from DATE` / `--disclosed-to DATE` | 公表日の範囲（YYYY-MM-DD） |
+| `--disclosed-month MONTH` | 公表月（1〜12） |
 | `--min-acquisition-price-jpy YEN` | 取得価額の下限を円単位で指定 |
 | `--max-acquisition-price-jpy YEN` | 取得価額の上限を円単位で指定 |
+| `--min-transaction-value-jpy YEN` / `--max-transaction-value-jpy YEN` | 取引総額の下限・上限を円単位で指定 |
 | `-s, --scheme SCHEME` | スキーム名で絞り込み（例: 株式譲渡） |
+| `--sub-scheme CLASSIFICATION` | `TOB`・`MBO` で絞り込み |
+| `--no-sub-schemes` | 追加分類の記録がない案件を検索 |
+| `--industry-relationship RELATIONSHIP` | `同業種`・`異業種`・`区分不明` で絞り込み |
 | `-d, --deal-direction CATEGORY` | 国内外区分で絞り込み（国内案件・アウトバウンド・インバウンド） |
-| `-a, --area AREA` | 対象エリア名で絞り込み |
+| `-a, --area AREA` | 当事者の所在地名で絞り込み |
+| `--industry INDUSTRY` | 当事者の業種中分類名で絞り込み |
+| `--party-role ROLE` | 所在地・業種の対象（`買い手`・`対象企業・事業`・`売り手`） |
 | `-k, --key API_KEY` | API キーを明示的に指定する場合 |
+
+スキーム・国内外区分・業種の関係・所在地・業種・公表月は、繰り返し指定でいずれかに一致する案件を検索します。TOBとMBOの両方を伴う案件は、次のように指定します。
+
+```bash
+maonline deals --sub-scheme TOB --sub-scheme MBO
+```
 
 ### `setup`
 
