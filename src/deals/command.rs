@@ -4,6 +4,8 @@
 
 use anyhow::Context;
 
+use super::search::{DealDirection, Scheme, SearchCriteria, SearchFilters};
+
 #[derive(clap::Args, Debug)]
 pub struct DealsArgs {
     #[command(flatten)]
@@ -24,18 +26,16 @@ pub struct DealsArgs {
         long,
         short,
         value_name = "SCHEME",
-        help = "M&Aスキーム名で絞り込みます",
-        value_parser = ["株式譲渡", "事業譲渡", "株式交換", "株式移転", "株式交付", "合併", "会社分割", "第三者割当増資", "未定", "その他"]
+        help = "M&Aスキーム名で絞り込みます"
     )]
-    scheme: Option<String>,
+    scheme: Option<Scheme>,
     #[arg(
         long,
         short,
         value_name = "CATEGORY",
-        help = "国内外区分で絞り込みます（例: 国内案件、アウトバウンド）",
-        value_parser = ["国内案件", "アウトバウンド", "インバウンド"]
+        help = "国内外区分で絞り込みます（例: 国内案件、アウトバウンド）"
     )]
-    deal_direction: Option<String>,
+    deal_direction: Option<DealDirection>,
     #[arg(
         long,
         short,
@@ -55,29 +55,18 @@ pub struct DealsArgs {
 
 pub async fn run(args: DealsArgs) -> anyhow::Result<()> {
     args.pagination.validate()?;
-    if let (Some(min), Some(max)) = (
-        args.min_acquisition_price_jpy,
-        args.max_acquisition_price_jpy,
-    ) {
-        anyhow::ensure!(
-            min <= max,
-            "--min-acquisition-price-jpy must be less than or equal to --max-acquisition-price-jpy"
-        );
-    }
-    let api_key = crate::app_config::resolve_api_key(args.key.as_deref())
-        .context("failed to resolve M&A Online API key")?;
-
-    let parameters = crate::deals::requester::RequestParameters {
-        pagination: args.pagination,
+    let criteria = SearchCriteria::new(SearchFilters {
         company_name: args.company_name,
         min_acquisition_price_jpy: args.min_acquisition_price_jpy,
         max_acquisition_price_jpy: args.max_acquisition_price_jpy,
         scheme: args.scheme,
         deal_direction: args.deal_direction,
         area: args.area,
-    };
+    })?;
+    let api_key = crate::app_config::resolve_api_key(args.key.as_deref())
+        .context("failed to resolve M&A Online API key")?;
 
-    let deals = crate::deals::requester::request_deals(&parameters, &api_key)
+    let deals = crate::deals::requester::request_deals(&criteria, args.pagination, &api_key)
         .await
         .context("failed to request M&A data")?;
 
@@ -93,7 +82,7 @@ pub async fn run(args: DealsArgs) -> anyhow::Result<()> {
 mod tests {
     use clap::Parser;
 
-    use super::DealsArgs;
+    use super::{DealDirection, DealsArgs, Scheme};
 
     #[derive(Debug, Parser)]
     struct TestCli {
@@ -140,7 +129,7 @@ mod tests {
         ])
         .expect("scheme and string deal_direction must be accepted");
 
-        assert_eq!(cli.args.scheme.as_deref(), Some("株式譲渡"));
-        assert_eq!(cli.args.deal_direction.as_deref(), Some("アウトバウンド"));
+        assert_eq!(cli.args.scheme, Some(Scheme::StockTransfer));
+        assert_eq!(cli.args.deal_direction, Some(DealDirection::Outbound));
     }
 }

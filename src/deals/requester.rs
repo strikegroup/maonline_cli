@@ -6,40 +6,39 @@ use crate::api_client::ApiClient;
 
 use super::{data::DealList, raw_response::RawResponse};
 
-#[derive(Default)]
-pub(super) struct RequestParameters {
-    pub(super) pagination: crate::pagination::Pagination,
-    pub(super) company_name: Option<String>,
-    pub(super) min_acquisition_price_jpy: Option<i64>,
-    pub(super) max_acquisition_price_jpy: Option<i64>,
-    pub(super) scheme: Option<String>,
-    pub(super) deal_direction: Option<String>,
-    pub(super) area: Option<String>,
-}
+use super::search::{SearchCriteria, SearchFilters};
 
 pub(super) async fn request_deals(
-    parameters: &RequestParameters,
+    criteria: &SearchCriteria,
+    pagination: crate::pagination::Pagination,
     api_key: &str,
 ) -> anyhow::Result<DealList> {
     let client = ApiClient::new(api_key)?;
-    request_with_client(parameters, &client).await
+    request_with_client(criteria, pagination, &client).await
 }
 
 async fn request_with_client(
-    parameters: &RequestParameters,
+    criteria: &SearchCriteria,
+    pagination: crate::pagination::Pagination,
     client: &ApiClient,
 ) -> anyhow::Result<DealList> {
-    tracing::debug!(page = parameters.pagination.page, "fetching API page");
+    tracing::debug!(page = pagination.page, "fetching API page");
     let response = client
-        .get_json::<RawResponse>(&client.endpoint("deals"), &query_parameters(parameters))
+        .get_json::<RawResponse>(
+            &client.endpoint("deals"),
+            &query_parameters(criteria.filters(), pagination),
+        )
         .await?;
     Ok(DealList::from(response))
 }
 
-fn query_parameters(parameters: &RequestParameters) -> Vec<(&'static str, String)> {
+fn query_parameters(
+    parameters: &SearchFilters,
+    pagination: crate::pagination::Pagination,
+) -> Vec<(&'static str, String)> {
     let mut query = vec![
-        ("page", parameters.pagination.page.to_string()),
-        ("per_page", parameters.pagination.per_page.to_string()),
+        ("page", pagination.page.to_string()),
+        ("per_page", pagination.per_page.to_string()),
     ];
     if let Some(value) = &parameters.company_name {
         query.push(("company_name", value.clone()));
@@ -51,10 +50,10 @@ fn query_parameters(parameters: &RequestParameters) -> Vec<(&'static str, String
         query.push(("max_acquisition_price_jpy", value.to_string()));
     }
     if let Some(value) = &parameters.scheme {
-        query.push(("scheme", value.clone()));
+        query.push(("scheme", value.label().to_owned()));
     }
     if let Some(value) = &parameters.deal_direction {
-        query.push(("deal_direction", value.clone()));
+        query.push(("deal_direction", value.label().to_owned()));
     }
     if let Some(value) = &parameters.area {
         query.push(("area", value.clone()));
@@ -93,19 +92,25 @@ mod tests {
             .mount(&server)
             .await;
         let client = ApiClient::for_test(&format!("{}/research/api/v1/", server.uri()));
-        let parameters = RequestParameters {
-            pagination: crate::pagination::Pagination {
-                page: 2,
-                ..Default::default()
-            },
+        let criteria = SearchCriteria::new(SearchFilters {
             company_name: Some("サンプル 株式会社".into()),
             min_acquisition_price_jpy: Some(10_000_000_000),
             max_acquisition_price_jpy: Some(i64::MAX),
-            scheme: Some("株式譲渡".into()),
-            deal_direction: Some("国内案件".into()),
+            scheme: Some(super::super::search::Scheme::StockTransfer),
+            deal_direction: Some(super::super::search::DealDirection::Domestic),
             area: Some("東京都".into()),
-        };
-        let result = request_with_client(&parameters, &client).await.unwrap();
+        })
+        .unwrap();
+        let result = request_with_client(
+            &criteria,
+            crate::pagination::Pagination {
+                page: 2,
+                ..Default::default()
+            },
+            &client,
+        )
+        .await
+        .unwrap();
         assert_eq!(serde_json::to_value(result).unwrap(), fixture);
         let requests = server.received_requests().await.unwrap();
         assert_eq!(
@@ -131,9 +136,13 @@ mod tests {
             .mount(&server)
             .await;
         let client = ApiClient::for_test(&format!("{}/", server.uri()));
-        let result = request_with_client(&RequestParameters::default(), &client)
-            .await
-            .unwrap();
+        let result = request_with_client(
+            &SearchCriteria::new(SearchFilters::default()).unwrap(),
+            Default::default(),
+            &client,
+        )
+        .await
+        .unwrap();
         assert_eq!(serde_json::to_value(result).unwrap(), fixture);
     }
 
@@ -150,9 +159,13 @@ mod tests {
                 .mount(&server)
                 .await;
             let client = ApiClient::for_test(&format!("{}/", server.uri()));
-            let error = request_with_client(&RequestParameters::default(), &client)
-                .await
-                .unwrap_err();
+            let error = request_with_client(
+                &SearchCriteria::new(SearchFilters::default()).unwrap(),
+                Default::default(),
+                &client,
+            )
+            .await
+            .unwrap_err();
             assert!(!format!("{error:#?}").contains("private search terms"));
             assert!(error.to_string().contains(&status.to_string()));
         }
