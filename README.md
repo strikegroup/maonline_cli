@@ -2,6 +2,10 @@
 
 [M&A Online](https://maonline.jp/) のM&A案件を、当事者、買収金額、スキームなどの条件で検索し、案件の詳細を取得できるCLIツールです。取得結果は JSON 形式で標準出力に書き出します。
 
+```bash
+maonline deals --company 楽天
+```
+
 ## インストール
 
 ### Cargo
@@ -47,7 +51,7 @@ maonline setup --key YOUR_API_KEY
 
 ## ユースケース
 
-以下のレスポンス例は、主要なフィールドと検索結果を抜粋しています。案件IDは説明用の値です。
+以下の出力例は、検索結果の一部を抜粋しています。
 
 ### 楽天が関係するM&A案件を調べる
 
@@ -76,6 +80,12 @@ maonline deals --company 楽天
     }
   ]
 }
+```
+
+気になる案件が見つかったら、検索結果の `id` を指定して、本文や出典URLを取得できます。
+
+```bash
+maonline deal 12345
 ```
 
 ### 1兆円以上の規模のM&A案件を抽出する
@@ -107,19 +117,10 @@ maonline deals --scheme 株式譲渡 --industry-relationship 異業種 --sub-sch
 ```
 
 ### 買い手と公表期間を指定する
-
 トヨタが買い手となった案件を、公表日の範囲で絞り込みます。
 
 ```bash
 maonline deals --buyer トヨタ --disclosed-from 2025-01-01 --disclosed-to 2025-12-31
-```
-
-### 案件の詳細を取得する
-
-検索結果の `id` を指定すると、案件本文や出典URL、実行日などを取得できます。`12345` を検索結果のIDに置き換えてください。
-
-```bash
-maonline deal 12345
 ```
 
 ### 検索結果をファイルに保存する
@@ -146,6 +147,7 @@ maonline deals --company 楽天 > deals.json
 ```bash
 maonline --help
 maonline deals --help
+maonline deal --help
 ```
 
 ### 検索結果の件数・ページ指定
@@ -161,35 +163,16 @@ maonline deals --help
 maonline deals --company 楽天 --per-page 20 --page 2
 ```
 
-### `deals`
-
-当事者、公表日、金額、スキームなどを組み合わせてM&A案件を絞り込みます。
+### ほかの検索条件
 
 | オプション | 内容 |
 |---|---|
-| `-c, --company COMPANY_NAME` | 買い手・対象・売り手の企業名で曖昧検索 |
-| `--buyer NAME` / `--target NAME` / `--seller NAME` | 買い手・対象企業や事業・売り手を指定して名称検索 |
 | `--keyword TEXT` | 当事者名・証券コード・案件タイトルなどを検索 |
-| `--disclosed-from DATE` / `--disclosed-to DATE` | 公表日の範囲（YYYY-MM-DD） |
-| `--disclosed-month MONTH` | 公表月（1〜12） |
-| `--min-acquisition-price-jpy YEN` | 取得価額の下限を円単位で指定 |
-| `--max-acquisition-price-jpy YEN` | 取得価額の上限を円単位で指定 |
-| `--min-transaction-value-jpy YEN` / `--max-transaction-value-jpy YEN` | 取引総額の下限・上限を円単位で指定 |
-| `-s, --scheme SCHEME` | スキーム名で絞り込み（例: 株式譲渡） |
-| `--sub-scheme CLASSIFICATION` | `TOB`・`MBO` で絞り込み |
-| `--no-sub-schemes` | 追加分類の記録がない案件を検索 |
-| `--industry-relationship RELATIONSHIP` | `同業種`・`異業種`・`区分不明` で絞り込み |
-| `-d, --deal-direction CATEGORY` | 国内外区分で絞り込み（国内案件・アウトバウンド・インバウンド） |
-| `-a, --area AREA` | 当事者の所在地名で絞り込み |
-| `--industry INDUSTRY` | 当事者の業種中分類名で絞り込み |
-| `--party-role ROLE` | 所在地・業種の対象（`買い手`・`対象企業・事業`・`売り手`） |
-| `-k, --key API_KEY` | API キーを明示的に指定する場合 |
+| `--min-transaction-value-jpy YEN` / `--max-transaction-value-jpy YEN` | 取引総額の下限・上限（円） |
+| `--deal-direction CATEGORY` | 国内案件・アウトバウンド・インバウンドで絞り込み |
+| `--area AREA` | 当事者の所在地名で絞り込み |
 
-スキーム・国内外区分・業種の関係・所在地・業種・公表月は、繰り返し指定でいずれかに一致する案件を検索します。TOBとMBOの両方を伴う案件は、次のように指定します。
-
-```bash
-maonline deals --sub-scheme TOB --sub-scheme MBO
-```
+検索条件の一覧と組み合わせ方は `maonline deals --help` で確認できます。
 
 ### `setup`
 
@@ -205,7 +188,7 @@ maonline setup --key API_KEY
 export MAONLINE_API_KEY=YOUR_API_KEY
 ```
 
-検索時は `--key`、`MAONLINE_API_KEY`、保存済み設定の順に使用します。
+なお、検索時は `--key`、`MAONLINE_API_KEY`、保存済み設定の順に使用します。
 
 ### `status`
 
@@ -213,15 +196,7 @@ export MAONLINE_API_KEY=YOUR_API_KEY
 maonline status
 ```
 
-API キーの登録状態、設定ファイルのパス、データディレクトリを表示します。API キーそのものは表示しません。
-
-### ログ
-
-通信状況を調べる場合は `-v`、ログを減らす場合は `-q` を指定します。ログは標準エラーへ出力します。
-
-```bash
-maonline -v deals --company ストライク > deals.json
-```
+API キーの登録状態、設定ファイルのパス、データディレクトリを表示します。
 
 ## 開発者向け情報
 
