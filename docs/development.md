@@ -83,6 +83,8 @@ cargo run -- deals --company ストライク
 
 ## API クライアントの構成
 
+モジュール依存と主要な型の関係は [C3 / C4 構成図](c4-model.html) で確認できます。
+
 `src/deals/` は次の責務に分かれています。
 
 - `command.rs`: clapによるCLI引数の解析、検索条件への変換、認証情報の解決、出力。
